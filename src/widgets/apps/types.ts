@@ -24,6 +24,7 @@ export interface PinGroup {
   id: string;
   name: string;
   items: AppEntry[];
+  icon?: "folder" | "gamepad" | "code" | "briefcase" | `entry:${string}`;
 }
 
 export type Pin = AppEntry | PinGroup;

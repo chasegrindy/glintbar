@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AppEntry, Pin, WindowInfo } from "../types";
-import { buildDockApps, clickAction, entryMatches, groupPins, movePin, parseBadge, removePin } from "./grouping";
+import { buildDockApps, clickAction, entryMatches, addGroupItems, groupPins, movePin, parseBadge, removePin } from "./grouping";
 
 const entry = (id: string, extra: Partial<AppEntry> = {}): AppEntry => ({ id, name: id, kind: "app", target: id, icon: id, ...extra });
 const win = (hwnd: number, extra: Partial<WindowInfo> = {}): WindowInfo => ({
@@ -60,4 +60,13 @@ describe("apps grouping", () => {
     const ungrouped = removePin(grouped, "a");
     expect(ungrouped.map((p) => p.id)).toEqual(["b", "c"]);
   });
+});
+
+it("adds resolved shortcuts and folders to a group without duplicate members or changing its icon", () => {
+  const app = entry("app");
+  const folder = entry("folder", { kind: "folder" });
+  const shortcut = entry("shortcut", { kind: "file", target: "C:/Shortcuts/Tool.lnk" });
+  const group = { kind: "group", id: "group:1", name: "Tools", icon: "folder", items: [app] } satisfies import("../types").PinGroup;
+  expect(addGroupItems(group, [app, folder, shortcut, folder])).toEqual({ ...group, items: [app, folder, shortcut] });
+  expect(addGroupItems(group, [app])).toBe(group);
 });

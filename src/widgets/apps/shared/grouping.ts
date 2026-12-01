@@ -150,12 +150,23 @@ export function clickAction(app: DockApp): ClickAction {
 }
 
 /** Moves the pin at `from` to `to` (an index in the list without it). */
-export function movePin(pins: Pin[], from: number, to: number): Pin[] {
+export function movePin<T extends Pin>(pins: T[], from: number, to: number): T[] {
   const next = [...pins];
   const [item] = next.splice(from, 1);
   if (!item) return pins;
   next.splice(Math.max(0, Math.min(to, next.length)), 0, item);
   return next;
+}
+
+export function addGroupItems(group: PinGroup, entries: AppEntry[]): PinGroup {
+  const ids = new Set(group.items.map((entry) => entry.id));
+  const items = [...group.items];
+  for (const entry of entries) {
+    if (ids.has(entry.id)) continue;
+    ids.add(entry.id);
+    items.push(entry);
+  }
+  return items.length === group.items.length ? group : { ...group, items };
 }
 
 /** Drops pin `from` onto pin `onto`: makes or extends a group. */
@@ -169,7 +180,7 @@ export function groupPins(pins: Pin[], from: number, onto: number, name?: string
     if (b.items.some((e) => e.id === a.id)) return pins;
     next[onto] = { ...b, items: [...b.items, a] };
   } else {
-    next[onto] = { kind: "group", id: `group:${Date.now().toString(36)}`, name: name ?? "Apps", items: [b, a] };
+    next[onto] = { kind: "group", id: `group:${crypto.randomUUID()}`, name: name ?? "Apps", items: [b, a] };
   }
   next.splice(from, 1);
   return next;
@@ -179,15 +190,16 @@ export function hasPin(pins: Pin[], id: string): boolean {
   return pins.some((p) => (isGroup(p) ? p.items.some((e) => e.id === id) : p.id === id));
 }
 
-/** Removes an entry wherever it is; a group left with one app turns back into that app. */
+/** Removes a matching pin or member; unrelated groups stay intact. */
 export function removePin(pins: Pin[], id: string): Pin[] {
   const out: Pin[] = [];
   for (const p of pins) {
     if (isGroup(p)) {
       if (p.id === id) continue;
       const items = p.items.filter((e) => e.id !== id);
-      if (items.length === 0) continue;
-      out.push(items.length === 1 ? items[0] : { ...p, items });
+      if (items.length === p.items.length) out.push(p);
+      else if (items.length > 1) out.push({ ...p, items });
+      else if (items.length === 1) out.push(items[0]);
     } else if (p.id !== id) out.push(p);
   }
   return out;

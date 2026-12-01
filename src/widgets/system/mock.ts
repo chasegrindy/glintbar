@@ -102,6 +102,12 @@ function nextProcs(): ProcSample {
   };
 }
 mockTopic("system", "procs", { every: 2000, sample: nextProcs });
+mockService("system", {
+  process_details: () => ({ at: now(), rows: appState.flatMap((a, i) => Array.from({ length: a.n }, (_, j) => ({
+    pid: 1000 + i * 100 + j, group: a.exe, name: a.name, exe: a.exe,
+    cpu: a.cpu / a.n, memory: Math.round(a.mb * 2 ** 20 / a.n),
+  }))) }),
+});
 
 // ---- network -----------------------------------------------------------------------------------
 

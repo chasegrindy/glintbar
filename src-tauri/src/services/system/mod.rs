@@ -93,6 +93,7 @@ fn register_windows(reg: &mut Registrar) {
     reg.on_topic("system", "peripheral_battery_changed", peripheral_battery::airpods::start, peripheral_battery::airpods::stop);
 
     // One-shot reads and actions.
+    reg.add_blocking("system", "process_details", |_app: AppHandle, _: NoArgs| procs::details());
     reg.add_blocking("system", "network_adapters", |_app: AppHandle, _: NoArgs| network::adapters());
     reg.add_blocking("system", "battery_info", |_app: AppHandle, _: NoArgs| battery::read());
     reg.add_blocking("system", "memory_info", |_app: AppHandle, _: NoArgs| memory::sample());

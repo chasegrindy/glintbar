@@ -50,6 +50,24 @@ pub struct ProcSample {
     pub at: i64,
 }
 
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct ProcessUsage {
+    pub pid: u32,
+    pub group: String,
+    pub name: String,
+    pub exe: String,
+    pub cpu: Option<f64>,
+    pub memory: Option<u64>,
+}
+
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct ProcessSnapshot {
+    pub at: i64,
+    pub rows: Vec<ProcessUsage>,
+}
+
 struct Known {
     created: u64,
     cpu_time: u64,
@@ -61,9 +79,20 @@ struct State {
     procs: HashMap<u32, Known>,
     /// image path (lower case) -> display name
     names: HashMap<String, String>,
+    details: Option<ProcessSnapshot>,
 }
 
 static STATE: Mutex<Option<State>> = Mutex::new(None);
+
+/// Read the cached detail from the shared sampler; never enumerate again from IPC.
+pub fn details() -> SvcResult<Option<ProcessSnapshot>> {
+    let guard = STATE.lock().unwrap_or_else(|p| p.into_inner());
+    let snapshot = guard.as_ref().and_then(|state| {
+        state.at.filter(|at| at.elapsed() <= STALE_AFTER)?;
+        state.details.clone()
+    });
+    Ok(snapshot)
+}
 
 fn ft(f: FILETIME) -> u64 {
     ((f.dwHighDateTime as u64) << 32) | f.dwLowDateTime as u64
@@ -148,7 +177,7 @@ pub fn sample() -> SvcResult<ProcSample> {
     let procs = list()?;
     let cores = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1) as f64;
     let mut guard = STATE.lock().unwrap_or_else(|p| p.into_inner());
-    let state = guard.get_or_insert_with(|| State { at: None, procs: HashMap::new(), names: HashMap::new() });
+    let state = guard.get_or_insert_with(|| State { at: None, procs: HashMap::new(), names: HashMap::new(), details: None });
     let now = Instant::now();
     let elapsed = match state.at {
         Some(t) if t.elapsed() <= STALE_AFTER => Some(now.duration_since(t)),
@@ -165,6 +194,7 @@ pub fn sample() -> SvcResult<ProcSample> {
     let mut apps: HashMap<String, Row> = HashMap::new();
     let mut next: HashMap<u32, Known> = HashMap::with_capacity(procs.len());
 
+    let mut details = Vec::with_capacity(procs.len());
     for p in &procs {
         // Memory counters want VM_READ too; elevated or protected processes only allow the
         // limited right, which still gives CPU times.
@@ -173,7 +203,13 @@ pub fn sample() -> SvcResult<ProcSample> {
             Ok(h) => h,
             Err(_) => match unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, p.pid) } {
                 Ok(h) => h,
-                Err(_) => continue,
+                Err(_) => {
+                    details.push(ProcessUsage {
+                        pid: p.pid, group: format!("unavailable:{}", p.exe.to_lowercase()),
+                        name: stem(&p.exe), exe: p.exe.clone(), cpu: None, memory: None,
+                    });
+                    continue;
+                }
             },
         };
         let mut created = FILETIME::default();
@@ -190,14 +226,14 @@ pub fn sample() -> SvcResult<ProcSample> {
             )
             .is_ok()
             {
-                counters.PrivateWorkingSetSize as u64
+                Some(counters.PrivateWorkingSetSize as u64)
             } else {
                 // Windows 10 before 1809 has no private working set: fall back to the working set.
                 let mut basic = PROCESS_MEMORY_COUNTERS { cb: std::mem::size_of::<PROCESS_MEMORY_COUNTERS>() as u32, ..Default::default() };
                 if GetProcessMemoryInfo(handle, &mut basic, std::mem::size_of::<PROCESS_MEMORY_COUNTERS>() as u32).is_ok() {
-                    basic.WorkingSetSize as u64
+                    Some(basic.WorkingSetSize as u64)
                 } else {
-                    0
+                    None
                 }
             }
         };
@@ -224,12 +260,12 @@ pub fn sample() -> SvcResult<ProcSample> {
             (Some(dt), Some(k), true) => {
                 let wall = dt.as_nanos() as f64 / 100.0 * cores;
                 if wall > 0.0 {
-                    (cpu_time.saturating_sub(k.cpu_time) as f64 / wall * 100.0).clamp(0.0, 100.0)
+                    Some((cpu_time.saturating_sub(k.cpu_time) as f64 / wall * 100.0).clamp(0.0, 100.0))
                 } else {
-                    0.0
+                    None
                 }
             }
-            _ => 0.0,
+            _ => None,
         };
         unsafe {
             let _ = CloseHandle(handle);
@@ -238,13 +274,16 @@ pub fn sample() -> SvcResult<ProcSample> {
             next.insert(p.pid, Known { created: created_at, cpu_time, key: key.clone() });
         }
         let name = state.names.get(&key).cloned().unwrap_or_else(|| stem(&p.exe));
+        details.push(ProcessUsage { pid: p.pid, group: key.clone(), name: name.clone(), exe: p.exe.clone(), cpu, memory });
         let row = apps.entry(key).or_insert_with(|| Row { name, exe: p.exe.clone(), cpu: 0.0, memory: 0, processes: 0 });
-        row.cpu += cpu;
-        row.memory += memory;
+        row.cpu += cpu.unwrap_or_default();
+        row.memory += memory.unwrap_or_default();
         row.processes += 1;
     }
     state.procs = next;
     state.at = Some(now);
+    let at = super::util::now_ms();
+    state.details = Some(ProcessSnapshot { at, rows: details });
     let have_cpu = elapsed.is_some();
     drop(guard);
 
@@ -268,7 +307,7 @@ pub fn sample() -> SvcResult<ProcSample> {
             cpu.push(to_usage(r));
         }
     }
-    Ok(ProcSample { cpu, ram, process_count: procs.len() as u32, at: super::util::now_ms() })
+    Ok(ProcSample { cpu, ram, process_count: procs.len() as u32, at })
 }
 
 #[cfg(test)]

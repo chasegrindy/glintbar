@@ -21,3 +21,5 @@
 - TypeScript, static IPC/manifest and Vite production frontend build passed. Full Vitest: 288 passed, same one baseline locale failure. Filtering, grouping, unknown metrics and table interactions covered; reversing unknown-metric sorting broke the tests as expected.
 - Six themes passed grouped and individual row checks in isolated Edge browser preview. Preview rows are mock fixtures, not a reading from the user’s PC.
 - Native build and real Windows process readings, protected processes, counter accuracy and cache overhead: not verified. Do not fast-forward Community to this branch until the Windows workflow is approved and passes.
+
+- Sticky header regression: reproduced translucent header over scrolling rows in Glass (alpha 230/255), then checked that the header stayed above rows and fully opaque in both list modes across all six themes using isolated Edge.

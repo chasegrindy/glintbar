@@ -59,7 +59,8 @@ export function TaskTable({ state }: { state: Pick<ServiceState<ProcessSnapshot 
         {!rows.length ? <EmptyState title={query.trim() ? "No matching processes" : "No processes reported"} /> :
           <div className="g-scroll-y max-h-60 overflow-y-auto">
             <table className="w-full table-fixed text-[12px]">
-              <thead className="sticky top-0 bg-card text-dim"><tr>
+              {/* Strip alpha from the theme's card color so rows can't bleed through the sticky header. */}
+              <thead className="sticky top-0 z-10 text-dim" style={{ backgroundColor: "rgb(from var(--g-card) r g b / 1)" }}><tr>
                 <th scope="col" className="text-left font-medium">{view === "apps" ? "App" : "Process"}</th>
                 <th scope="col" className="w-[18%] text-right font-medium">CPU</th>
                 <th scope="col" className="w-[24%] pr-1 text-right font-medium">RAM</th>

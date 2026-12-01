@@ -1,4 +1,4 @@
-import { LayoutGrid, Plus, RotateCcw, X } from "lucide-react";
+import { FolderPlus, LayoutGrid, Plus, RotateCcw, X } from "lucide-react";
 import { useState } from "react";
 import { call } from "../../../core/backend";
 import type { CardProps } from "../../../core/widget";
@@ -118,6 +118,11 @@ export function AppsCard({ config: own, setConfig, isSample }: CardProps<AppsCon
         <Button size="sm" icon={Plus} onClick={() => setAdding((a) => !a)}>
           {adding ? "Done" : "Add app or folder"}
         </Button>
+        <Button size="sm" variant="ghost" icon={FolderPlus} disabled={isSample} onClick={() => {
+          setPins([...pins, { kind: "group", id: `group:${crypto.randomUUID()}`, name: "New group", items: [] }]);
+        }}>
+          New group
+        </Button>
         <Button size="sm" variant="ghost" icon={RotateCcw} onClick={reset} disabled={isSample}>
           Use taskbar pins
         </Button>
@@ -126,7 +131,7 @@ export function AppsCard({ config: own, setConfig, isSample }: CardProps<AppsCon
         </Button>
       </div>
       <p className="mt-3 text-[11.5px] leading-snug text-faint">
-        To group apps, drop one onto another. To unpin one, drag it off the dock. Shift-click starts another window, and right-click opens the app's jump list.
+        Create a group here or hold one pin over another while dragging. Click a group to launch its items or edit it. Drag a pin off the dock to unpin it.
       </p>
     </CardFrame>
   );

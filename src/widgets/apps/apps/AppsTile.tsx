@@ -12,6 +12,7 @@ import { cx, TileFrame, TileSampleBadge } from "../../../ui";
 import { activate, focusWindow, launchEntry, relaunchTarget } from "../shared/actions";
 import { useFileDrop } from "../shared/dragdrop";
 import {
+  addGroupItems,
   buildDockApps,
   entryFromWindow,
   groupPins,
@@ -89,7 +90,17 @@ export function AppsTile({ instanceId, config: own, setConfig, size, openCard, i
   const pinnedCount = pins.length;
   const runningCount = apps.length - pinnedCount;
 
-  const setPins = useCallback((next: Pin[]) => setConfig({ pins: next }), [setConfig]);
+  const latestPins = useRef(pins);
+  latestPins.current = pins;
+  const setPins = useCallback((next: Pin[]) => {
+    latestPins.current = next;
+    setConfig({ pins: next });
+  }, [setConfig]);
+  const updateGroup = (id: string, update: (group: PinGroup) => PinGroup) => {
+    const current = latestPins.current;
+    const next = current.map((p) => isGroup(p) && p.id === id ? update(p) : p);
+    if (next.some((pin, index) => pin !== current[index])) setPins(next);
+  };
 
   // ---- layout ---------------------------------------------------------------------------------
   const rootRef = useRef<HTMLDivElement>(null);
@@ -350,7 +361,7 @@ export function AppsTile({ instanceId, config: own, setConfig, size, openCard, i
         if (!r) continue;
         const c = r.left + r.width / 2;
         if (c < center) insert++;
-        if (Math.abs(center - c) < r.width * 0.22 && apps[i].kind !== "folder" && apps[i].kind !== "file" && apps[d.from]?.kind !== "group") {
+        if (Math.abs(center - c) < r.width * 0.22 && apps[d.from]?.kind !== "group") {
           candidate = i;
         }
       }
@@ -450,7 +461,7 @@ export function AppsTile({ instanceId, config: own, setConfig, size, openCard, i
         clearTimeout(dropTimer.current);
         const app = apps.find((a) => a.key === key);
         // Hovering a dragged file over an open app brings it to the front, to drop into it.
-        if (app?.windows[0]) dropTimer.current = setTimeout(() => focusWindow(app.windows[0]), 650);
+        if (app?.kind !== "group" && app?.windows[0]) dropTimer.current = setTimeout(() => focusWindow(app.windows[0]), 650);
       }
       setDropOver(key);
       return;
@@ -458,13 +469,19 @@ export function AppsTile({ instanceId, config: own, setConfig, size, openCard, i
     clearTimeout(dropTimer.current);
     setDropOver(undefined);
     if (!ev.paths.length) return;
-    const at = key ? apps.findIndex((a) => a.key === key) : -1;
+    const targetGroup = apps.find((a) => a.key === key)?.group;
     call<AppEntry[]>("apps", "resolve", { paths: ev.paths })
       .then((entries) => {
-        const fresh = (entries ?? []).filter((x) => !hasPin(pins, x.id));
+        if (targetGroup) {
+          updateGroup(targetGroup.id, (group) => addGroupItems(group, entries ?? []));
+          return;
+        }
+        const current = latestPins.current;
+        const fresh = (entries ?? []).filter((x) => !hasPin(current, x.id));
         if (!fresh.length) return;
-        const next = [...pins];
-        next.splice(at >= 0 && at < pinnedCount ? at + 1 : next.length, 0, ...fresh);
+        const next = [...current];
+        const at = next.findIndex((p) => p.id === key);
+        next.splice(at >= 0 ? at + 1 : next.length, 0, ...fresh);
         setPins(next);
       })
       .catch((e) => console.warn("apps: could not pin", e));
@@ -498,8 +515,8 @@ export function AppsTile({ instanceId, config: own, setConfig, size, openCard, i
     if (!hasPin(pins, entry.id)) setPins([...pins, entry]);
   };
 
-  const renameGroup = (g: PinGroup, name: string) => setPins(pins.map((p) => (isGroup(p) && p.id === g.id ? { ...p, name } : p)));
-  const ungroup = (g: PinGroup) => setPins(pins.flatMap((p) => (isGroup(p) && p.id === g.id ? p.items : [p])));
+  const renameGroup = (g: PinGroup, name: string) => updateGroup(g.id, (current) => ({ ...current, name }));
+  const ungroup = (g: PinGroup) => setPins(latestPins.current.flatMap((p) => (isGroup(p) && p.id === g.id ? p.items : [p])));
 
   // ---- render -----------------------------------------------------------------------------------
   const register = (key: string) => (el: HTMLElement | null) => {
@@ -694,6 +711,7 @@ export function AppsTile({ instanceId, config: own, setConfig, size, openCard, i
       {popup?.kind === "stack" && popupApp?.pin && <StackPanel entry={popupApp.pin} anchor={popup.anchor} keepOpenOn={keepOn} />}
       {popup?.kind === "group" && popupApp?.group && (
         <GroupPanel
+          key={popupApp.group.id}
           group={popupApp.group}
           windows={windows ?? []}
           anchor={popup.anchor}
@@ -701,6 +719,7 @@ export function AppsTile({ instanceId, config: own, setConfig, size, openCard, i
           style={config.style}
           keepOpenOn={keepOn}
           onRename={(name) => renameGroup(popupApp.group!, name)}
+          onChange={(update) => updateGroup(popupApp.group!.id, update)}
           onUngroup={() => ungroup(popupApp.group!)}
           onStack={(a) => a.pin && launchEntry(a.pin)}
         />

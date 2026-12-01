@@ -3,6 +3,7 @@ import { cx } from "../../../ui";
 import { AppIcon } from "../shared/AppIcon";
 import type { DockApp } from "../shared/grouping";
 import type { AppStyle, Metrics } from "./config";
+import { GROUP_ICONS } from "./groupIcons";
 
 /** The Start button's mark: four rounded tiles in the accent colour. */
 export function StartMark({ size }: { size: number }) {
@@ -40,7 +41,13 @@ function Badge({ value, size }: { value: number; size: number }) {
 }
 
 function GroupGrid({ app, icon }: { app: DockApp; icon: number }) {
+  const selected = typeof app.group?.icon === "string" ? app.group.icon : undefined;
+  const entry = selected?.startsWith("entry:") ? app.group?.items.find((e) => `entry:${e.id}` === selected) : undefined;
+  if (entry) return <AppIcon source={entry.icon} name={entry.name} kind={entry.kind} size={icon} />;
   const items = app.group?.items.slice(0, 4) ?? [];
+  const preset = selected && Object.hasOwn(GROUP_ICONS, selected) ? GROUP_ICONS[selected as keyof typeof GROUP_ICONS] : undefined;
+  const Mark = preset?.Icon ?? (items.length === 0 ? GROUP_ICONS.folder.Icon : undefined);
+  if (Mark) return <Mark size={icon} className="text-accent" aria-hidden />;
   const cell = Math.round(icon * 0.42);
   return (
     <span className="grid grid-cols-2 place-items-center gap-[8%] rounded-[24%] bg-input p-[9%]" style={{ width: icon, height: icon }}>

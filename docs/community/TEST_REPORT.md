@@ -15,3 +15,9 @@
 - TypeScript, static IPC checker and frontend production build passed. Full Vitest: 283 passed, same one baseline locale failure. Registry: 114 passed.
 - Isolated headless Edge against the browser preview: created a group, added a member, selected its icon, reloaded and verified persistence plus popup bounds under Black, White, Clear, Midnight, Glass and Frosted Glass, alternating top/bottom edges.
 - Native build and real Explorer-to-dock drag, `.lnk` launches and Tauri popovers: pending Windows/native CI. Browser virtual events are not evidence of native drag support.
+
+## Mini Task Manager (feature branch)
+
+- TypeScript, static IPC/manifest and Vite production frontend build passed. Full Vitest: 288 passed, same one baseline locale failure. Filtering, grouping, unknown metrics and table interactions covered; reversing unknown-metric sorting broke the tests as expected.
+- Six themes passed grouped and individual row checks in isolated Edge browser preview. Preview rows are mock fixtures, not a reading from the user’s PC.
+- Native build and real Windows process readings, protected processes, counter accuracy and cache overhead: not verified. Do not fast-forward Community to this branch until the Windows workflow is approved and passes.

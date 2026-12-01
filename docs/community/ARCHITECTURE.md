@@ -1,0 +1,10 @@
+# Architecture
+
+Follow [CLAUDE.md](../../CLAUDE.md). React 19/TS widgets are lazy-discovered per vertical slice; `TileFrame`, cards, popovers and `--g-*` tokens provide six-theme styling. Widget instance config persists via the normal dock store and backup format. The Tauri bridge is `svc_call(service, method, args)` with camelCase payloads; use demand-driven topics and visibility-aware consumers. Preserve MIT copyright and notices.
+
+- Apps: extend `widgets/apps/apps` and `shared/grouping`, reuse App or Folder's `AppPicker`, `apps.resolve`, `activate`, native file-drop zones, and shared `FloatingPanel`/`AppVisual`. Existing `PinGroup` is stored inline with other pins. No migration or second group system.
+- System: `services/system/procs.rs` and existing Top Processes consumers already collect CPU/RAM. A full table should reuse that sampler rather than add a second polling loop; process termination needs identity/permission/critical-process guards and Native CI first.
+- Drops: `shared/dragdrop` dispatches Tauri events by `data-glintbar-drop`; `AppsTile` raises a running window on hover, but a dock drop resolves shortcuts and pins them. Audit OLE handoff and real receiver behavior before claiming file forwarding; starting an executable with file arguments is not equivalent to delivery to the existing window.
+- Shell: `services/shell/window.rs`, watchdog and dock overlay manage hit regions, focus, fullscreen, AppBar and multiple monitors. Keep repairs local to the proven transition.
+- Media: existing `services/media/smtc.rs` supplies session/artwork; investigate session identity, freshness and missing artwork before changing it.
+- Battery: `services/system/peripheral_battery/` shares cache, Windows Bluetooth property, allowlisted read-only CompX and passive AirPods BLE. Frontend uses per-instance config and visibility-aware refresh; shell invalidates on hardware changes/resume. See [device and licensing notes](../peripheral-battery.md). Do not run that page's historical local Cargo command on Community branches; `CLAUDE.md` requires GitHub Actions.
